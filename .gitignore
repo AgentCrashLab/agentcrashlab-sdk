@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tgz
+__pycache__/
+*.pyc
+.mypy_cache/
+.venv/
+build/
+*.egg-info/
+.env
+.env.*
+*.sqlite

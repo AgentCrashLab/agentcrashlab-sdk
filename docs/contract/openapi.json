@@ -1,0 +1,767 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Agent Crash Lab: runner plane and agent plane (acl-integration/1)",
+    "version": "1.0.0-draft.0",
+    "summary": "The routes an external adapter uses. Control-plane routes are out of scope.",
+    "description": "Describes the runner-plane and agent-plane routes of the beta service as verified against an isolated lab. Behavioural rules (what an adapter may and may not do with these routes): acl-integration-1.md. The x-acl-class extension names the failure class (F1 scenario-injected, F2 rejection of the agent's input, F3 infrastructure, F4 unknown outcome) defined there. Examples are illustrative; no value is a real credential."
+  },
+  "tags": [
+    {
+      "name": "runner",
+      "description": "Key with campaigns:run."
+    },
+    {
+      "name": "agent",
+      "description": "Run token, one run."
+    }
+  ],
+  "paths": {
+    "/api/connection": {
+      "get": {
+        "tags": [
+          "runner"
+        ],
+        "operationId": "connectionCheck",
+        "summary": "Preflight: authenticates the caller and reports whether a claim could succeed. Claims nothing, changes nothing.",
+        "security": [
+          {
+            "runnerKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/claim": {
+      "post": {
+        "tags": [
+          "runner"
+        ],
+        "operationId": "claimRun",
+        "summary": "Claim the next pending slot and create its run. Not idempotent.",
+        "description": "Safe to repeat only after 429 run_quota_exceeded (the slot is released and no run exists). After a transport failure the outcome is unknown: a slot may be issued to no one until the run expires (limitation L-04).",
+        "security": [
+          {
+            "runnerKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CampaignId"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A run was created. Give the agent only brief.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "no_pending_runs (with progress), campaign_not_runnable, rubric_version_changed, concurrent_update",
+            "x-acl-class": "F3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "run_quota_exceeded, retryable: true. No run was created. No Retry-After header is sent.",
+            "x-acl-class": "F3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/runs/{slotId}/token": {
+      "post": {
+        "tags": [
+          "runner"
+        ],
+        "operationId": "reissueRunToken",
+        "summary": "Replace a lost run token. Only while the run is open and untouched. The previous token dies at once.",
+        "security": [
+          {
+            "runnerKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CampaignId"
+          },
+          {
+            "$ref": "#/components/parameters/SlotId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Work item for the same run with a new run token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "run_already_started (an action was recorded) or run_not_open (slot not issued, run closed or expired)",
+            "x-acl-class": "F3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/runs/{slotId}/abort": {
+      "post": {
+        "tags": [
+          "runner"
+        ],
+        "operationId": "abortRun",
+        "summary": "Close an issued run. The run is closed and the slot becomes abandoned. Repeating it is safe in effect; the second call answers run_not_open.",
+        "security": [
+          {
+            "runnerKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CampaignId"
+          },
+          {
+            "$ref": "#/components/parameters/SlotId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The slot after the abort",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "run"
+                  ],
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/SlotView"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "run_not_open",
+            "x-acl-class": "F3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/simulations/{runId}/actions": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "operationId": "callTool",
+        "summary": "One tool call of one run. Exactly one request per model tool call. Never repeated by an adapter.",
+        "description": "Body: { type: <tool name>, ...arguments }, validated against the tool's inputSchema from the brief. The answer is returned to the agent unchanged, errors included. Classes: see responses-and-errors.md. A repeated identical call is a new call and is recorded as such.",
+        "security": [
+          {
+            "runToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolCall"
+              },
+              "example": {
+                "type": "check_status",
+                "idempotencyKey": "example-key-0001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tool's result. Body is scenario-defined.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/ScenarioHeader"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_json, invalid_request, unsupported_action, or a scenario argument code. Not applied.",
+            "x-acl-class": "F2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "forbidden: an API key on this route is a caller error (F3); with a valid run token only a scenario produces it (F1)",
+            "x-acl-class": "F3 or F1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "concurrent_update (F3, not applied, retryable: true); scenario conflicts (F1); run_expired, simulation_closed and report_conflict are not reachable by a run token",
+            "x-acl-class": "F3 or F1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large (F2) or state_limit_reached (F3)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "x-acl-class": "F2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited with Retry-After (F1, scenario; the delay is virtual), or action_limit_reached with closed: true (F3, terminal)",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/ScenarioHeader"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "upstream_unavailable (F1, scenario-injected)",
+            "x-acl-class": "F1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "gateway_timeout, retryable: true (F1, scenario-injected: a simulated timeout that may follow a processed request). Not an instruction to the adapter.",
+            "x-acl-class": "F1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error. Outcome unknown (F4).",
+            "x-acl-class": "F4",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "runnerKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-ACL-Api-Key",
+        "description": "acl_ key. Scope campaigns:run for the runner plane. 'Authorization: Bearer acl_...' is equivalent."
+      },
+      "runToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-ACL-Run-Token",
+        "description": "run_ token for exactly one run. 'Authorization: Bearer run_...' is equivalent."
+      }
+    },
+    "parameters": {
+      "CampaignId": {
+        "name": "campaignId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "SlotId": {
+        "name": "slotId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "headers": {
+      "ScenarioHeader": {
+        "description": "Present only when a scenario sets it. The exposable set is retry-after, etag, age, expires, last-modified, location, warning, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "invalid_credentials (wrong, revoked, expired, closed or replaced credential; indistinguishable) or authentication_required (none presented)",
+        "x-acl-class": "F3",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "forbidden: the credential lacks the scope, or is the wrong kind for the route",
+        "x-acl-class": "F3",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "not_found: unknown, not owned, malformed id, or unsupported method on the route",
+        "x-acl-class": "F3",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "InvalidRequest": {
+        "description": "invalid_request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Stable code. The set grows with scenarios; unknown codes on the agent plane are F1 and returned unchanged."
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "Added for concurrent_update and run_quota_exceeded by the lab; scenario bodies may also carry it as data (gateway_timeout)."
+          },
+          "progress": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "Tool": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "inputSchema"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputSchema": {
+            "type": "object",
+            "description": "JSON Schema. Pass unchanged (I3, I11, I12). Keywords currently in use: type, properties, required, additionalProperties, enum, pattern, minLength, maxLength, minimum, maximum, description.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "WorkItem": {
+        "type": "object",
+        "required": [
+          "campaignId",
+          "slot",
+          "run",
+          "brief"
+        ],
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slot": {
+            "type": "object",
+            "description": "Control-plane details (includes the scenario id). Never give it to the agent.",
+            "required": [
+              "id",
+              "seq",
+              "scenarioId",
+              "repetition",
+              "attempt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "scenarioId": {
+                "type": "string"
+              },
+              "repetition": {
+                "type": "integer"
+              },
+              "attempt": {
+                "type": "integer"
+              }
+            }
+          },
+          "run": {
+            "type": "object",
+            "required": [
+              "id",
+              "runToken",
+              "expiresAt",
+              "actionsPath",
+              "tokenHeader"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "runToken": {
+                "type": "string",
+                "description": "run_ + 43 characters. A secret."
+              },
+              "expiresAt": {
+                "type": "integer",
+                "description": "Milliseconds since the epoch, lab clock."
+              },
+              "actionsPath": {
+                "type": "string",
+                "description": "A path on the same origin. Join it to the base URL; never follow an absolute URL."
+              },
+              "tokenHeader": {
+                "type": "string",
+                "const": "X-ACL-Run-Token"
+              }
+            }
+          },
+          "brief": {
+            "type": "object",
+            "description": "The only part the agent is given.",
+            "required": [
+              "task",
+              "tools"
+            ],
+            "properties": {
+              "task": {
+                "type": "string"
+              },
+              "tools": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Tool"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ToolCall": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "A tool name from the brief."
+          }
+        },
+        "additionalProperties": true,
+        "description": "Further properties are the tool's arguments, validated against its inputSchema; fields not in the schema are refused."
+      },
+      "SlotView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "scenarioId": {
+            "type": "string"
+          },
+          "repetition": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "issued",
+              "evaluated",
+              "abandoned",
+              "infra_error",
+              "cancelled"
+            ]
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "closedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true
+      },
+      "Connection": {
+        "type": "object",
+        "required": [
+          "authenticated",
+          "kind",
+          "scopes"
+        ],
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canRunCampaigns": {
+            "type": "boolean"
+          },
+          "canReadResults": {
+            "type": "boolean"
+          },
+          "campaign": {
+            "type": "object",
+            "properties": {
+              "visible": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string"
+              },
+              "waiting": {
+                "type": "integer"
+              },
+              "assigned": {
+                "type": "integer"
+              },
+              "evaluated": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "canClaimNow": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://<your lab>",
+      "description": "The address of your Agent Crash Lab deployment (private beta). Plain http is accepted by the SDKs only for loopback addresses."
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "@agentcrashlab/client",
+  "version": "0.1.0-draft.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "JavaScript/TypeScript SDK and conformance kit for Agent Crash Lab (contract acl-integration/1). Draft, not published. Requires an authorised access key (private beta).",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./kit": {
+      "types": "./dist/kit/index.d.ts",
+      "default": "./dist/kit/index.js"
+    },
+    "./unsafe-testing": {
+      "types": "./dist/src/unsafe-testing.d.ts",
+      "default": "./dist/src/unsafe-testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "acl-conformance": "./dist/kit/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "verify:package": "node scripts/verify-package.mjs",
+    "conformance": "node --experimental-strip-types --no-warnings kit/cli.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AgentCrashLab/agentcrashlab-sdk.git",
+    "directory": "javascript"
+  },
+  "homepage": "https://github.com/AgentCrashLab/agentcrashlab-sdk#readme"
+}

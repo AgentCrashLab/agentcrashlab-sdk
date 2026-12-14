@@ -1,0 +1,11 @@
+# Development tools only (build, typing). Exact versions, as installed and verified on 2026-12-09. Nothing here is a runtime dependency.
+build==1.3.0
+colorama==0.4.6
+librt==0.17.0
+mypy==1.19.1
+mypy_extensions==1.2.0
+packaging==26.4
+pathspec==1.1.1
+setuptools==80.9.0
+pyproject_hooks==1.3.3
+typing_extensions==4.16.0

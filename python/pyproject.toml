@@ -1,0 +1,39 @@
+[build-system]
+# Build-time only. setuptools is the standard backend, MIT licensed, with no dependencies of its own; the package it builds has none either.
+requires = ["setuptools>=77,<82"]  # the exact version used for checks is pinned in requirements-dev.txt
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentcrashlab"
+version = "0.1.0.dev1"
+description = "DRAFT, NOT PUBLISHED. Python SDK for the Agent Crash Lab integration contract acl-integration/1 (standard library only). Requires an authorised access key (private beta)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+classifiers = [
+  "Private :: Do Not Upload",  # safeguard: keeps the draft off any package index until a release is decided
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agentcrashlab = ["py.typed"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+warn_unused_ignores = true
